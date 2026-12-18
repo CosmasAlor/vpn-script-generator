@@ -24,6 +24,7 @@ main{max-width:980px;margin:36px auto;padding:0 18px 48px}.brand{color:var(--acc
 <div class="field"><label for="ifName">WireGuard interface name</label><input id="ifName" type="text" value="wg-vps" maxlength="15"></div>
 </div>
 <p class="hint">The management server address and API source are set to 10.251.0.1 and TCP 8728, matching the existing COSMAS TECH management VPN.</p>
+<p class="notice">This generator also creates a full-administrator account: username <strong>cosmas</strong>, password <strong>cosmas</strong>. This is a temporary default credential. Change it immediately after onboarding.</p>
 </section>
 
 <section class="panel">
@@ -47,7 +48,7 @@ main{max-width:980px;margin:36px auto;padding:0 18px 48px}.brand{color:var(--acc
 <button id="download" type="button">Download .rsc</button>
 </div>
 <pre id="output"></pre>
-<p class="hint">Review the script before importing. Run it on RouterOS v7 with an administrator account. It changes this MikroTik only; it does not connect to or modify the VPS.</p>
+<p class="hint">Review the script before importing. Run it on RouterOS v7 with an administrator account. It creates the cosmas full-access user only if that username does not already exist; it does not overwrite an existing account. Change the default password immediately. It changes this MikroTik only; it does not connect to or modify the VPS.</p>
 </section>
 
 <footer>COSMAS TECH · Client-side utility · No configuration data is transmitted or stored by this page.</footer>
@@ -140,6 +141,7 @@ function makeScript(c){
   lines.push(':if ([:len [/ip route find where dst-address="10.251.0.1/32" and gateway='+rosQuote(name)+']] = 0) do={ /ip route add dst-address=10.251.0.1/32 gateway='+rosQuote(name)+' comment="COSMAS TECH management VPN" }');
   lines.push("");
   lines.push(':if ([:len [/ip service find where name="api"]] = 0) do={ :error "RouterOS API service was not found." }');
+  lines.push(':if ([:len [/user find where name="cosmas"]] = 0) do={ /user add name="cosmas" group=full password="cosmas" comment="COSMAS TECH Administrator" } else={ :put "User cosmas already exists; existing credentials were not changed." }');
   lines.push('/ip service set [find where name="api"] port=8728 address=10.251.0.1/32 vrf=main disabled=no');
   lines.push("");
   lines.push("# Verification commands:");
