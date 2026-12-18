@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>COSMAS TECH | WireGuard to MikroTik</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#293950;--muted:#aab8ca;--text:#edf4ff;--accent:#58a6ff;--good:#4ade80;--warn:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#101b2d);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+main{max-width:980px;margin:36px auto;padding:0 18px 48px}.brand{color:var(--accent);font-weight:800;letter-spacing:.12em;font-size:12px}h1{font-size:clamp(26px,5vw,40px);line-height:1.12;margin:8px 0}h2{font-size:18px;margin:0 0 14px}.intro{color:var(--muted);max-width:760px}.panel{background:rgba(18,29,48,.96);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:20px;box-shadow:0 12px 35px #0003}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field{display:flex;flex-direction:column;gap:6px}label{font-weight:650;font-size:13px;color:#d8e5f5}input[type=text],input[type=file]{width:100%;border:1px solid #3a4d66;background:#0b1423;color:var(--text);padding:12px;border-radius:9px;font:inherit}input:focus{outline:2px solid var(--accent);outline-offset:1px}.hint,.muted{color:var(--muted);font-size:13px}.filebox{border:1px dashed #54708f;border-radius:12px;padding:18px;background:#0c1728}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}button{border:0;border-radius:9px;padding:11px 16px;font:700 14px system-ui;cursor:pointer;background:var(--accent);color:#071321}button.secondary{background:#26374e;color:var(--text)}button:disabled{opacity:.45;cursor:not-allowed}pre{white-space:pre;overflow:auto;max-height:560px;background:#07101d;border:1px solid var(--line);border-radius:10px;padding:16px;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#d5e7ff}.notice{border-left:4px solid var(--warn);background:#302713;padding:12px 14px;border-radius:8px;color:#ffedc2;font-size:13px}.success{color:var(--good)}.error{color:#fca5a5}.hidden{display:none}footer{margin-top:24px;color:var(--muted);font-size:12px;text-align:center}code{color:#b8d8ff}@media(max-width:650px){.grid{grid-template-columns:1fr}.panel{padding:17px}main{margin-top:22px}}
+</style>
+</head>
+<body>
+<main>
+<div class="brand">COSMAS TECH · NETWORK TOOLS</div>
+<h1>WireGuard → MikroTik Script Generator</h1>
+<p class="intro">Upload a client configuration exported from wg-easy. This page converts it into a RouterOS v7 <code>.rsc</code> script for the MikroTik management VPN and Mikhmon API access.</p>
+
+<section class="panel">
+<h2>1. Router details</h2>
+<div class="grid">
+<div class="field"><label for="routerName">Router name / label</label><input id="routerName" type="text" value="NEW-MIKROTIK" maxlength="40"></div>
+<div class="field"><label for="ifName">WireGuard interface name</label><input id="ifName" type="text" value="wg-vps" maxlength="15"></div>
+</div>
+<p class="hint">The management server address and API source are set to 10.251.0.1 and TCP 8728, matching the existing COSMAS TECH management VPN.</p>
+</section>
+
+<section class="panel">
+<h2>2. Upload wg-easy client configuration</h2>
+<div class="filebox">
+<div class="field"><label for="confFile">WireGuard .conf file</label><input id="confFile" type="file" accept=".conf,.txt,text/plain"></div>
+<p class="hint">The file is read locally in this browser. It is not uploaded to GitHub or any server.</p>
+</div>
+<div id="status" class="hint" role="status" aria-live="polite">No configuration loaded.</div>
+<div class="actions">
+<button id="generate" disabled>Generate MikroTik script</button>
+<button id="clear" class="secondary" type="button">Clear</button>
+</div>
+</section>
+
+<section class="panel hidden" id="outputPanel">
+<h2>3. Generated RouterOS script</h2>
+<div class="notice">Security: this script contains the router's WireGuard private key and possibly a preshared key. Keep the downloaded .rsc file confidential. Do not commit it to GitHub or share it publicly.</div>
+<div class="actions">
+<button id="copy" type="button">Copy script</button>
+<button id="download" type="button">Download .rsc</button>
+</div>
+<pre id="output"></pre>
+<p class="hint">Review the script before importing. Run it on RouterOS v7 with an administrator account. It changes this MikroTik only; it does not connect to or modify the VPS.</p>
+</section>
+
+<footer>COSMAS TECH · Client-side utility · No configuration data is transmitted or stored by this page.</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let parsed=null, generated="";
+function fail(message){$("status").textContent=message;$("status").className="hint error";$("generate").disabled=true;$("outputPanel").classList.add("hidden");}
+function cleanValue(v){return v.trim().replace(/^["']|["']$/g,"").trim();}
+function parseConf(raw){
+  const sections=[];let current=null;
+  for(const original of raw.replace(/^\uFEFF/,"").split(/\r?\n/)){
+    const line=original.trim();
+    if(!line||line.startsWith("#")||line.startsWith(";"))continue;
+    const m=line.match(/^\[([^\]]+)\]$/);
+    if(m){current={name:m[1].trim().toLowerCase(),values:{}};sections.push(current);continue;}
+    if(!current)continue;
+    const eq=line.indexOf("=");if(eq<1)continue;
+    const key=line.slice(0,eq).trim().toLowerCase();
+    const value=cleanValue(line.slice(eq+1).split("#")[0]);
+    current.values[key]=value;
+  }
+  const iface=sections.find(s=>s.name==="interface")?.values;
+  const peer=sections.find(s=>s.name==="peer")?.values;
+  if(!iface||!peer)throw Error("The file must contain [Interface] and [Peer] sections.");
+  const required=(obj,key,label)=>{const v=obj[key];if(!v)throw Error("Missing "+label+" in the .conf file.");return v;};
+  const privateKey=required(iface,"privatekey","Interface PrivateKey");
+  const clientAddress=required(iface,"address","Interface Address");
+  const serverKey=required(peer,"publickey","Peer PublicKey");
+  const endpoint=required(peer,"endpoint","Peer Endpoint");
+  const allowed=required(peer,"allowedips","Peer AllowedIPs");
+  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]{2}=?$/.test(privateKey))throw Error("The Interface PrivateKey does not look like a valid WireGuard key.");
+  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]{2}=?$/.test(serverKey))throw Error("The Peer PublicKey does not look like a valid WireGuard key.");
+  const psk=peer.presharedkey||"";
+  if(psk&&!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]{2}=?$/.test(psk))throw Error("The Peer PresharedKey does not look like a valid WireGuard key.");
+  const addresses=clientAddress.split(",").map(x=>x.trim()).filter(Boolean);
+  if(!addresses.length||addresses.some(x=>!/^([0-9a-fA-F:.]+)\/\d{1,3}$/.test(x)))throw Error("Interface Address must contain valid CIDR address(es).");
+  const ips=allowed.split(",").map(x=>x.trim()).filter(Boolean);
+  if(!ips.length||ips.some(x=>!/^([0-9a-fA-F:.]+)\/\d{1,3}$/.test(x)))throw Error("Peer AllowedIPs must be CIDR entries separated by commas.");
+  const ep=endpoint.match(/^\[([^\]]+)\]:(\d{1,5})$/)||endpoint.match(/^(.+):(\d{1,5})$/);
+  if(!ep||Number(ep[2])<1||Number(ep[2])>65535)throw Error("Peer Endpoint must be hostname-or-IP:port (IPv6 must use [address]:port).");
+  const mtu=iface.mtu||"1420";
+  if(!/^\d{3,4}$/.test(mtu)||Number(mtu)<576||Number(mtu)>9000)throw Error("Invalid MTU value.");
+  const keep=peer.persistentkeepalive||"0";
+  if(!/^\d+$/.test(keep)||Number(keep)>65535)throw Error("Invalid PersistentKeepalive value.");
+  return {privateKey,addresses,serverKey,psk,endpointAddress:ep[1],endpointPort:Number(ep[2]),allowed:ips,mtu,keepalive:Number(keep)};
+}
+function rosQuote(v){return '"'+String(v).replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r?\n/g," ")+'"';}
+function makeScript(c){
+  const router=$("routerName").value.trim(),name=$("ifName").value.trim();
+  if(!router)throw Error("Enter a router name.");
+  if(!/^[A-Za-z0-9_-]{1,15}$/.test(name))throw Error("Interface name must be 1–15 characters: letters, numbers, underscore or hyphen.");
+  const lines=[
+    "# ============================================================",
+    "# COSMAS TECH - WireGuard management VPN onboarding",
+    "# Router: "+router.replace(/[\r\n]/g," "),
+    "# Generated locally from a wg-easy client configuration",
+    "# RouterOS v7 | Does NOT change VPS configuration",
+    "# Review before importing. Protect this file: it contains secrets.",
+    "# ============================================================",
+    "",
+    ':if ([:len [/interface wireguard find where name='+rosQuote(name)+']] > 0) do={ :error "WireGuard interface '+name+' already exists. Stop and review before importing." }',
+    "",
+    "/interface wireguard add name="+rosQuote(name)+" private-key="+rosQuote(c.privateKey)+" mtu="+c.mtu,
+    "/ip address add address="+rosQuote(c.addresses.find(x=>x.includes("."))||c.addresses[0])+" interface="+rosQuote(name)+" comment="+rosQuote("COSMAS TECH WireGuard "+router)
+  ];
+  const ipv6=c.addresses.filter(x=>x.includes(":"));
+  for(const a of ipv6)lines.push("/ipv6 address add address="+rosQuote(a)+" interface="+rosQuote(name)+" advertise=no comment="+rosQuote("COSMAS TECH WireGuard "+router));
+  let peer="/interface wireguard peers add interface="+rosQuote(name)+" public-key="+rosQuote(c.serverKey)+" endpoint-address="+rosQuote(c.endpointAddress)+" endpoint-port="+c.endpointPort+" allowed-address="+rosQuote(c.allowed.join(","));
+  if(c.psk)peer+=" preshared-key="+rosQuote(c.psk);
+  if(c.keepalive>0)peer+=" persistent-keepalive="+c.keepalive+"s";
+  peer+=" comment="+rosQuote("COSMAS TECH VPS wg1");
+  lines.push(peer,"");
+  lines.push(':if ([:len [/ip route find where dst-address="10.251.0.1/32" and gateway='+rosQuote(name)+']] = 0) do={ /ip route add dst-address=10.251.0.1/32 gateway='+rosQuote(name)+' comment="COSMAS TECH management VPN" }');
+  lines.push("");
+  lines.push(':if ([:len [/ip service find where name="api"]] = 0) do={ :error "RouterOS API service was not found." }');
+  lines.push('/ip service set [find where name="api"] port=8728 address=10.251.0.1/32 vrf=main disabled=no');
+  lines.push("");
+  lines.push("# Verification commands:");
+  lines.push("/interface wireguard print detail where name="+rosQuote(name));
+  lines.push("/interface wireguard peers print detail where interface="+rosQuote(name));
+  lines.push("/ping 10.251.0.1 src-address="+rosQuote(c.addresses.find(x=>x.includes("."))?.split("/")[0]||""));
+  lines.push("/ip service print detail where name=api");
+  return lines.join("\n")+"\n";
+}
+$("confFile").addEventListener("change",async e=>{
+  const file=e.target.files?.[0];parsed=null;generated="";$("outputPanel").classList.add("hidden");
+  if(!file){$("generate").disabled=true;return;}
+  try{parsed=parseConf(await file.text());$("status").textContent="Configuration parsed and validated. Ready to generate."; $("status").className="hint success";$("generate").disabled=false;}
+  catch(err){fail(err.message);}
+});
+$("generate").addEventListener("click",()=>{
+  try{if(!parsed)throw Error("Upload a valid .conf file first.");generated=makeScript(parsed);$("output").textContent=generated;$("outputPanel").classList.remove("hidden");$("status").textContent="Script generated. Review it before importing.";$("status").className="hint success";}
+  catch(err){fail(err.message);}
+});
+$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(generated);$("copy").textContent="Copied";setTimeout(()=>$("copy").textContent="Copy script",1600);}catch(e){alert("Clipboard access was blocked. Select and copy the script from the preview.");}});
+$("download").addEventListener("click",()=>{
+  const base=($("routerName").value.trim()||"mikrotik").replace(/[^A-Za-z0-9_-]/g,"_");
+  const blob=new Blob([generated],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=base+"-wireguard.rsc";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+});
+$("clear").addEventListener("click",()=>{parsed=null;generated="";$("confFile").value="";$("status").textContent="No configuration loaded.";$("status").className="hint";$("generate").disabled=true;$("outputPanel").classList.add("hidden");$("output").textContent="";});
+</script>
+</body>
+</html>
