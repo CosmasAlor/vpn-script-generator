@@ -80,10 +80,10 @@ function parseConf(raw){
   const serverKey=required(peer,"publickey","Peer PublicKey");
   const endpoint=required(peer,"endpoint","Peer Endpoint");
   const allowed=required(peer,"allowedips","Peer AllowedIPs");
-  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]{2}=?$/.test(privateKey))throw Error("The Interface PrivateKey does not look like a valid WireGuard key.");
-  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]{2}=?$/.test(serverKey))throw Error("The Peer PublicKey does not look like a valid WireGuard key.");
+  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]=$/.test(privateKey))throw Error("The Interface PrivateKey does not look like a valid WireGuard key.");
+  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]=$/.test(serverKey))throw Error("The Peer PublicKey does not look like a valid WireGuard key.");
   const psk=peer.presharedkey||"";
-  if(psk&&!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]{2}=?$/.test(psk))throw Error("The Peer PresharedKey does not look like a valid WireGuard key.");
+  if(psk&&!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]=$/.test(psk))throw Error("The Peer PresharedKey does not look like a valid WireGuard key.");
   const addresses=clientAddress.split(",").map(x=>x.trim()).filter(Boolean);
   if(!addresses.length||addresses.some(x=>!/^([0-9a-fA-F:.]+)\/\d{1,3}$/.test(x)))throw Error("Interface Address must contain valid CIDR address(es).");
   const ips=allowed.split(",").map(x=>x.trim()).filter(Boolean);
