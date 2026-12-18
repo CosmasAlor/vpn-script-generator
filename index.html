@@ -80,10 +80,25 @@ function parseConf(raw){
   const serverKey=required(peer,"publickey","Peer PublicKey");
   const endpoint=required(peer,"endpoint","Peer Endpoint");
   const allowed=required(peer,"allowedips","Peer AllowedIPs");
-  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]=$/.test(privateKey))throw Error("The Interface PrivateKey does not look like a valid WireGuard key.");
-  if(!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]=$/.test(serverKey))throw Error("The Peer PublicKey does not look like a valid WireGuard key.");
   const psk=peer.presharedkey||"";
-  if(psk&&!/^[A-Za-z0-9+/]{42}[A-Za-z0-9+/]=$/.test(psk))throw Error("The Peer PresharedKey does not look like a valid WireGuard key.");
+  const validateWgKey=(value,label)=>{
+    // WireGuard keys are 32-byte values encoded as standard Base64.
+    // Accept canonical padded (44-char) and equivalent unpadded (43-char) forms.
+    const key=value.trim();
+    if(!/^[A-Za-z0-9+/]{43}=?$/.test(key)){
+      throw Error(label+" must be a 32-byte WireGuard Base64 key (43 characters, optionally followed by =). Found "+key.length+" characters.");
+    }
+    try{
+      const decoded=atob(key.length===43?key+"=":key);
+      if(decoded.length!==32)throw Error("wrong decoded length");
+    }catch(_){
+      throw Error(label+" is not valid Base64 for a 32-byte WireGuard key.");
+    }
+    return key.length===43?key+"=":key;
+  };
+  const validPrivateKey=validateWgKey(privateKey,"Interface PrivateKey");
+  const validServerKey=validateWgKey(serverKey,"Peer PublicKey");
+  const validPsk=psk?validateWgKey(psk,"Peer PresharedKey"):"";
   const addresses=clientAddress.split(",").map(x=>x.trim()).filter(Boolean);
   if(!addresses.length||addresses.some(x=>!/^([0-9a-fA-F:.]+)\/\d{1,3}$/.test(x)))throw Error("Interface Address must contain valid CIDR address(es).");
   const ips=allowed.split(",").map(x=>x.trim()).filter(Boolean);
@@ -94,7 +109,7 @@ function parseConf(raw){
   if(!/^\d{3,4}$/.test(mtu)||Number(mtu)<576||Number(mtu)>9000)throw Error("Invalid MTU value.");
   const keep=peer.persistentkeepalive||"0";
   if(!/^\d+$/.test(keep)||Number(keep)>65535)throw Error("Invalid PersistentKeepalive value.");
-  return {privateKey,addresses,serverKey,psk,endpointAddress:ep[1],endpointPort:Number(ep[2]),allowed:ips,mtu,keepalive:Number(keep)};
+  return {privateKey:validPrivateKey,addresses,serverKey:validServerKey,psk:validPsk,endpointAddress:ep[1],endpointPort:Number(ep[2]),allowed:ips,mtu,keepalive:Number(keep)};
 }
 function rosQuote(v){return '"'+String(v).replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r?\n/g," ")+'"';}
 function makeScript(c){
