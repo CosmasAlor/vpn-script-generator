@@ -7,6 +7,7 @@ A static, browser-only tool that reads a wg-easy WireGuard client `.conf` file a
 - The browser reads the selected file locally. There is no backend, analytics, cookies, external libraries, or network requests in the app.
 - The WireGuard configuration is not uploaded, saved, or transmitted by the app.
 - The generated RouterOS script contains the client's private key and may contain a preshared key. Treat the generated file as a secret.
+- The generated `cosmas` account has a predictable temporary password. Change it immediately after the first login; do not leave `cosmas/cosmas` in production.
 - Never commit real `.conf` files, private keys, preshared keys, or generated `.rsc` files to this public repository.
 
 ## Publish with GitHub Pages
@@ -22,7 +23,7 @@ A static, browser-only tool that reads a wg-easy WireGuard client `.conf` file a
 2. Open the published page and select the downloaded `.conf` file (or paste its contents).
 3. Enter a router label and confirm the management server address and API port.
 4. Generate, review, and download the `.rsc` file.
-5. Upload the script to the MikroTik and import it from RouterOS Terminal.
+5. Upload the downloaded `.rsc` file to the MikroTik using WinBox **Files**, then run `/import file-name=your-file.rsc` from the RouterOS Terminal. You can also use `/tool fetch` for a script hosted at an HTTPS URL, but never place a generated WireGuard `.rsc` containing private keys in this public repository.
 
 ## What the generated script configures
 
@@ -30,6 +31,7 @@ A static, browser-only tool that reads a wg-easy WireGuard client `.conf` file a
 - Client IPv4/IPv6 address(es) from the `[Interface]` Address field.
 - Peer public key, optional preshared key, endpoint, AllowedIPs, and persistent keepalive.
 - A narrow route to the configured VPS WireGuard address only (default `10.251.0.1/32`) through the WireGuard interface.
+- A RouterOS full-access user named `cosmas` with the temporary password `cosmas`, created only if that username does not already exist. The generator does not overwrite an existing `cosmas` account.
 - RouterOS API service (default TCP 8728), restricted to the configured VPS WireGuard address and set to VRF `main`.
 
 It does **not** configure hotspot users, DHCP, firewall rules, default routes, WAN routing, RADIUS, or any VPS services.
