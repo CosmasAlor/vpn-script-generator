@@ -140,6 +140,9 @@ function makeScript(c){
   lines.push(peer,"");
   lines.push(':if ([:len [/ip route find where dst-address="10.251.0.1/32" and gateway='+rosQuote(name)+']] = 0) do={ /ip route add dst-address=10.251.0.1/32 gateway='+rosQuote(name)+' comment="COSMAS TECH management VPN" }');
   lines.push("");
+  lines.push("# Allow the COSMAS TECH VPS WireGuard address to reach this router");
+  lines.push(':if ([:len [/ip firewall filter find where chain=input and src-address="10.251.0.1" and action=accept and comment="COSMAS TECH - Allow VPS Management"]] = 0) do={ /ip firewall filter add chain=input src-address=10.251.0.1 action=accept place-before=0 comment="COSMAS TECH - Allow VPS Management" }');
+  lines.push("");
   lines.push(':if ([:len [/ip service find where name="api"]] = 0) do={ :error "RouterOS API service was not found." }');
   lines.push(':if ([:len [/user find where name="cosmas"]] = 0) do={ /user add name="cosmas" group=full password="cosmas" comment="COSMAS TECH Administrator" } else={ :put "User cosmas already exists; existing credentials were not changed." }');
   lines.push('/ip service set [find where name="api"] port=8728 address=10.251.0.1/32 vrf=main disabled=no');
